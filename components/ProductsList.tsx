@@ -249,6 +249,12 @@ export default function ProductsList({ platformId }: ProductsListProps) {
     const woocommerceQty = getPlatformQuantity(product, 'woocommerce');
     const ebayQty = getPlatformQuantity(product, 'ebay');
     
+    // Extract selected platforms from product's platformMappings
+    const selectedPlatforms = product.platformMappings
+      .map(m => m.platformType)
+      .filter((type): type is 'shopify' | 'woocommerce' => type === 'shopify' || type === 'woocommerce')
+      .filter((value, index, self) => self.indexOf(value) === index); // Remove duplicates
+    
     setFormData({
       centralSku: product.centralSku,
       productName: product.productName,
@@ -259,6 +265,7 @@ export default function ProductsList({ platformId }: ProductsListProps) {
       shopifyQuantity: shopifyQty,
       woocommerceQuantity: woocommerceQty,
       ebayQuantity: ebayQty,
+      selectedPlatforms: selectedPlatforms,
     });
     setIsModalOpen(true);
   };

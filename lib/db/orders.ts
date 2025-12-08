@@ -35,6 +35,10 @@ export async function findOrdersByUser(
     limit?: number;
   }
 ): Promise<{ orders: Order[]; total: number }> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured. Please check your environment variables.');
+  }
+
   const page = options?.page || 1;
   const limit = options?.limit || 50;
   const skip = (page - 1) * limit;
@@ -76,6 +80,10 @@ export async function findOrderByExternalId(
   platformId: string,
   externalOrderId: string
 ): Promise<OrderRow | null> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured. Please check your environment variables.');
+  }
+
   const { data, error } = await supabase
     .from('orders')
     .select('*')
@@ -97,6 +105,10 @@ export async function findLastOrderByPlatform(
   userId: string,
   platformId: string
 ): Promise<OrderRow | null> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured. Please check your environment variables.');
+  }
+
   const { data, error } = await supabase
     .from('orders')
     .select('*')
@@ -142,6 +154,10 @@ export async function createOrder(
     createdAt: Date;
   }
 ): Promise<OrderRow> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured. Please check your environment variables.');
+  }
+
   const { data, error } = await supabase
     .from('orders')
     .insert({
@@ -175,6 +191,10 @@ export async function countOrders(
   platformId?: string,
   platformType?: 'shopify' | 'woocommerce' | 'ebay'
 ): Promise<number> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured. Please check your environment variables.');
+  }
+
   let query = supabase.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', userId);
 
   if (platformId) {

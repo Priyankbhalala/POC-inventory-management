@@ -86,9 +86,7 @@ export class ShopifyIntegration {
       const response = await this.client.get('/products.json', { 
         params,
         // Request inventory_item_id in the response
-        headers: {
-          ...this.client.defaults.headers,
-        }
+        // Headers are automatically included from client defaults
       });
       
       if (!response.data) {

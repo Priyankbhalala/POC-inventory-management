@@ -32,6 +32,10 @@ export async function findSyncLogsByUser(
     limit?: number;
   }
 ): Promise<SyncLog[]> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured. Please check your environment variables.');
+  }
+
   let query = supabase
     .from('sync_logs')
     .select('*')
@@ -76,6 +80,10 @@ export async function createSyncLog(
     metadata?: Record<string, any>;
   }
 ): Promise<SyncLogRow> {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured. Please check your environment variables.');
+  }
+
   const { data, error } = await supabase
     .from('sync_logs')
     .insert({
@@ -127,6 +135,10 @@ export async function updateSyncLog(
   if (updates.completedAt !== undefined) updateData.completed_at = updates.completedAt.toISOString();
   if (updates.duration !== undefined) updateData.duration = updates.duration;
   if (updates.metadata !== undefined) updateData.metadata = updates.metadata;
+
+  if (!supabase) {
+    throw new Error('Supabase client is not configured. Please check your environment variables.');
+  }
 
   const { data, error } = await supabase
     .from('sync_logs')
