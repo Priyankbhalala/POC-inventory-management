@@ -4,7 +4,7 @@ import { findSyncLogsByUser } from '@/lib/db/sync-logs';
 export async function GET(request: NextRequest) {
   try {
     const userId = request.nextUrl.searchParams.get('userId') || 'default-user';
-    const platformId = request.nextUrl.searchParams.get('platformId');
+    const platformId = request.nextUrl.searchParams.get('platformId') ?? undefined;
     const limit = parseInt(request.nextUrl.searchParams.get('limit') || '20');
 
     const logs = await findSyncLogsByUser(userId, { platformId, limit });
