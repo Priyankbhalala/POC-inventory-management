@@ -112,6 +112,22 @@ export default function Dashboard() {
         // Clean up URL parameters
         window.history.replaceState({}, '', '/dashboard');
         
+        // Refresh platforms list after successful connection (for all platforms)
+        // Wait a moment to ensure database has committed the changes
+        // For eBay, wait a bit longer to ensure database replication
+        const refreshDelay = connected === 'ebay' ? 2000 : 1000;
+        setTimeout(async () => {
+          console.log('🔄 Refreshing platforms after connection...');
+          await fetchPlatforms();
+          // Double-check after another moment for eBay
+          if (connected === 'ebay') {
+            setTimeout(async () => {
+              console.log('🔄 Second refresh for eBay platform...');
+              await fetchPlatforms();
+            }, 1000);
+          }
+        }, refreshDelay);
+        
         // If platformId is provided and it's a new Shopify connection, trigger sync
         if (platformId && connected === 'shopify') {
           // Wait a bit for platform to be saved in database, then trigger sync
@@ -200,13 +216,20 @@ export default function Dashboard() {
         }
       }
       if (error) {
+        const errorDetails = params.get('details');
         let errorMessage = 'Connection failed';
         if (error === 'shopify_oauth_failed' || error.startsWith('shopify_')) {
-          errorMessage = 'Shopify connection failed. Please try again.';
+          errorMessage = errorDetails 
+            ? decodeURIComponent(errorDetails)
+            : 'Shopify connection failed. Please try again.';
         } else if (error === 'ebay_oauth_failed' || error.startsWith('ebay_')) {
-          errorMessage = 'eBay connection failed. Please try again.';
+          errorMessage = errorDetails 
+            ? decodeURIComponent(errorDetails)
+            : 'eBay connection failed. Please try again.';
         } else if (error === 'shopify_config_missing') {
           errorMessage = 'Shopify API credentials not configured. Please check your environment variables.';
+        } else if (errorDetails) {
+          errorMessage = decodeURIComponent(errorDetails);
         }
         setNotification({
           message: errorMessage,

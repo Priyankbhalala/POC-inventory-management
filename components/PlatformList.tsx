@@ -153,9 +153,20 @@ export default function PlatformList({ platforms, onRefresh, onSyncComplete }: P
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 md:gap-4 text-sm text-gray-600">
-                  <div className="flex items-center space-x-1">
+                  <div 
+                    className="flex items-center space-x-1"
+                    title={
+                      platform.syncStatus === 'idle' 
+                        ? 'Platform is connected and ready. Click Sync to fetch products.'
+                        : platform.syncStatus === 'syncing'
+                        ? 'Products are being synced. Please wait...'
+                        : 'Last sync failed. Check error message below.'
+                    }
+                  >
                     {getStatusIcon(platform.syncStatus)}
-                    <span className="capitalize">{platform.syncStatus}</span>
+                    <span className="capitalize">
+                      {platform.syncStatus === 'idle' ? 'Ready' : platform.syncStatus}
+                    </span>
                   </div>
                   {platform.shopDomain && (
                     <span className="truncate">{platform.shopDomain}</span>
@@ -165,6 +176,11 @@ export default function PlatformList({ platforms, onRefresh, onSyncComplete }: P
                   )}
                   <span className="whitespace-nowrap">Last sync: {formatDate(platform.lastSyncAt)}</span>
                 </div>
+                {platform.syncStatus === 'idle' && !platform.lastSyncAt && (
+                  <div className="mt-2 text-sm text-blue-600 bg-blue-50 p-2 rounded">
+                    💡 Platform is connected and ready. Click the "Sync" button to fetch products from {platform.platformType}.
+                  </div>
+                )}
                 {platform.syncError && (
                   <div className="mt-2 text-sm text-red-600 bg-red-50 p-2 rounded">
                     Error: {platform.syncError}

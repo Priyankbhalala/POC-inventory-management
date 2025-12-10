@@ -20,8 +20,51 @@ export async function GET(request: NextRequest) {
     const error = searchParams.get('error');
     const errorDescription = searchParams.get('error_description');
 
-    // Extract userId from state (format: userId-hexstring)
-    const userId = state.includes('-') ? state.split('-')[0] : 'default-user';
+    // Extract userId from state (format: userId::hexstring)
+    // Use '::' as delimiter to avoid conflicts with userIds that contain dashes (e.g., "default-user")
+    let userId = 'default-user';
+    if (state && state.includes('::')) {
+      // Split by '::' - first part is userId, second part is hex string
+      const parts = state.split('::');
+      if (parts.length >= 2) {
+        userId = parts[0]; // First part is always the userId
+        console.log('🔐 Extracted userId from state:', userId);
+        console.log('🔐 Full state was:', state.substring(0, 50) + '...');
+      } else if (parts.length === 1) {
+        // Fallback: if no '::' found, might be old format with '-'
+        console.warn('⚠️ State format appears to be old format (using -), attempting to extract...');
+        const oldParts = state.split('-');
+        if (oldParts.length > 1) {
+          // Remove the last part (hex string) and join the rest
+          userId = oldParts.slice(0, -1).join('-');
+          console.log('🔐 Extracted userId from old format:', userId);
+        } else {
+          userId = oldParts[0] || 'default-user';
+          console.warn('⚠️ Could not extract userId from state, using:', userId);
+        }
+      }
+    } else if (state && state.includes('-')) {
+      // Legacy support: old format with '-' delimiter
+      console.warn('⚠️ Using legacy state format (with -), consider updating OAuth route');
+      const parts = state.split('-');
+      if (parts.length > 1) {
+        // Remove the last part (hex string) and join the rest
+        userId = parts.slice(0, -1).join('-');
+        console.log('🔐 Extracted userId from legacy format:', userId);
+      } else {
+        userId = parts[0] || 'default-user';
+      }
+    } else {
+      console.warn('⚠️ No state parameter or invalid format, using default userId');
+    }
+    
+    // Ensure userId is not empty
+    if (!userId || userId.trim() === '') {
+      console.warn('⚠️ Extracted userId is empty, using default');
+      userId = 'default-user';
+    }
+    
+    console.log('✅ Final userId to use:', userId);
 
     // Handle OAuth errors from eBay
     if (error) {
@@ -94,46 +137,88 @@ export async function GET(request: NextRequest) {
 
       const { access_token, refresh_token, expires_in } = tokenResponse.data;
       console.log('✅ Successfully obtained access token');
+      console.log('📋 User ID for platform connection:', userId);
 
-      // Check if platform already exists
-      const existingPlatform = await findPlatformByType(userId, 'ebay', true);
+      // Check if platform already exists (any connection status)
+      const existingPlatform = await findPlatformByType(userId, 'ebay');
 
       let platform;
       if (existingPlatform) {
         console.log('🔄 Updating existing eBay platform:', existingPlatform.id);
-        platform = await updatePlatform(existingPlatform.id, {
-          credentials: {
-            accessToken: access_token,
-            refreshToken: refresh_token,
-            expiresIn: expires_in,
-            environment: EBAY_ENV,
-          },
-          isConnected: true,
-          syncStatus: 'idle',
-        });
-      } else {
-        console.log('➕ Creating new eBay platform');
-        platform = await createPlatform(
-          userId,
-          'ebay',
-          'eBay Store',
-          {
-            accessToken: access_token,
-            refreshToken: refresh_token,
-            expiresIn: expires_in,
-            environment: EBAY_ENV,
-          },
-          {
+        try {
+          platform = await updatePlatform(existingPlatform.id, {
+            credentials: {
+              accessToken: access_token,
+              refreshToken: refresh_token,
+              expiresIn: expires_in,
+              environment: EBAY_ENV,
+            },
             isConnected: true,
             syncStatus: 'idle',
-          }
-        );
+          });
+          console.log('✅ eBay platform updated successfully:', platform.id);
+        } catch (dbError: any) {
+          console.error('❌ Failed to update platform:', dbError);
+          throw new Error(`Failed to update platform in database: ${dbError.message}`);
+        }
+      } else {
+        console.log('➕ Creating new eBay platform for userId:', userId);
+        try {
+          platform = await createPlatform(
+            userId,
+            'ebay',
+            'eBay Store',
+            {
+              accessToken: access_token,
+              refreshToken: refresh_token,
+              expiresIn: expires_in,
+              environment: EBAY_ENV,
+            },
+            {
+              isConnected: true,
+              syncStatus: 'idle',
+            }
+          );
+          console.log('✅ eBay platform created successfully:', platform.id);
+        } catch (dbError: any) {
+          console.error('❌ Failed to create platform:', dbError);
+          throw new Error(`Failed to save platform to database: ${dbError.message}`);
+        }
       }
 
-      console.log('💾 Saving eBay platform to Supabase...');
-      console.log('✅ eBay platform saved successfully:', platform.id);
+      // Verify platform was saved correctly
+      if (!platform || !platform.id) {
+        throw new Error('Platform was not saved correctly - missing platform ID');
+      }
 
-      return NextResponse.redirect(`${APP_URL}/dashboard?connected=ebay&platformId=${platform.id}`);
+      console.log('💾 eBay platform saved to database:', {
+        id: platform.id,
+        userId: platform.user_id,
+        platformType: platform.platform_type,
+        isConnected: platform.is_connected,
+      });
+
+      // Double-check that the platform can be retrieved from database
+      const { findPlatformById } = await import('@/lib/db/platforms');
+      const verifiedPlatform = await findPlatformById(platform.id, userId);
+      if (!verifiedPlatform) {
+        console.error('❌ Platform was saved but cannot be retrieved immediately');
+        // Wait a moment and try again (database replication delay)
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const retryPlatform = await findPlatformById(platform.id, userId);
+        if (!retryPlatform) {
+          throw new Error('Platform was saved but cannot be verified in database');
+        }
+        console.log('✅ Platform verified after retry');
+      } else {
+        console.log('✅ Platform verified in database');
+      }
+
+      // Redirect with success message (matching Shopify format)
+      const successMessage = encodeURIComponent('eBay account connected successfully! 🎉');
+      return NextResponse.redirect(
+        `${APP_URL}/dashboard?connected=ebay&platformId=${platform.id}&success=${successMessage}`
+      );
     } catch (tokenError: any) {
       console.error('❌ Token exchange failed:', tokenError.response?.data || tokenError.message);
       

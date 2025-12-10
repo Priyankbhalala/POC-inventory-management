@@ -22,9 +22,73 @@ export async function GET(request: NextRequest) {
         type: p.platformType,
         name: p.platformName,
         connected: p.isConnected,
+        userId: p.userId,
       })));
+      
+      // Specifically check for eBay platforms
+      const ebayPlatforms = platforms.filter(p => p.platformType === 'ebay');
+      if (ebayPlatforms.length > 0) {
+        console.log(`📦 Found ${ebayPlatforms.length} eBay platform(s):`, ebayPlatforms.map(p => ({
+          id: p.id,
+          name: p.platformName,
+          connected: p.isConnected,
+        })));
+      } else {
+        console.log('⚠️ No eBay platforms found in results (but may exist in database)');
+      }
     } else {
       console.log('⚠️ No platforms found for userId:', userId);
+      // Try to find any eBay platforms in database for debugging
+      const { supabase } = await import('@/lib/supabase');
+      if (supabase) {
+        // Check for eBay platforms with any userId
+        const { data: ebayCheck, error: ebayError } = await supabase
+          .from('platforms')
+          .select('*')
+          .eq('platform_type', 'ebay');
+        
+        if (ebayError) {
+          console.error('❌ Error checking for eBay platforms:', ebayError);
+        } else if (ebayCheck && ebayCheck.length > 0) {
+          console.log('🔍 Found eBay platforms in database but not for this userId:');
+          ebayCheck.forEach(p => {
+            console.log('  - Platform:', {
+              id: p.id,
+              userId: p.user_id,
+              expectedUserId: userId,
+              userIdMatch: p.user_id === userId,
+              platformType: p.platform_type,
+              platformName: p.platform_name,
+              isConnected: p.is_connected,
+              createdAt: p.created_at,
+            });
+            
+            // If userId doesn't match, this is the problem!
+            if (p.user_id !== userId) {
+              console.error(`❌ USERID MISMATCH! Platform saved with userId: "${p.user_id}" but querying for: "${userId}"`);
+              console.error('   Solution: Update platform userId or reconnect with correct userId');
+            }
+          });
+        } else {
+          console.log('ℹ️ No eBay platforms found in database at all');
+        }
+        
+        // Also check all platforms to see what userIds exist
+        const { data: allPlatforms } = await supabase
+          .from('platforms')
+          .select('user_id, platform_type')
+          .order('created_at', { ascending: false })
+          .limit(10);
+        
+        if (allPlatforms && allPlatforms.length > 0) {
+          const uniqueUserIds = [...new Set(allPlatforms.map(p => p.user_id))];
+          console.log('🔍 Unique userIds found in database:', uniqueUserIds);
+          console.log('🔍 Querying with userId:', userId);
+          if (!uniqueUserIds.includes(userId)) {
+            console.error(`❌ WARNING: Querying with userId "${userId}" but database has platforms with userIds: ${uniqueUserIds.join(', ')}`);
+          }
+        }
+      }
     }
 
     return NextResponse.json({

@@ -25,7 +25,8 @@ export async function GET(request: NextRequest) {
   }
 
   // Generate state for CSRF protection (include userId in state)
-  const state = `${userId}-${crypto.randomBytes(16).toString('hex')}`;
+  // Use '::' as delimiter to avoid conflicts with userIds that contain dashes (e.g., "default-user")
+  const state = `${userId}::${crypto.randomBytes(16).toString('hex')}`;
   
   // Use RuName if provided, otherwise use full URL
   const redirectUri = EBAY_RUNAME || `${APP_URL}/api/platforms/ebay/callback`;
